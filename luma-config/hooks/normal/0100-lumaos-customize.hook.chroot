@@ -14,14 +14,14 @@ fi
 printf '%s\n' 'LumaOS' > /etc/issue
 printf '%s\n' 'lumaos' > /etc/hostname
 
-# Create the installer shortcut. Calamares is provided as the installer UI.
+# Create a desktop shortcut for Debian's integrated live installer.
 mkdir -p /usr/share/applications
 cat > /usr/share/applications/lumaos-installer.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Install LumaOS
 Comment=Install LumaOS on this computer
-Exec=calamares
+Exec=debian-installer-launcher
 Icon=system-software-install
 Terminal=false
 Categories=System;
