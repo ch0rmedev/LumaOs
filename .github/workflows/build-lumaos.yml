@@ -30,6 +30,21 @@ jobs:
             isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin \
             dosfstools mtools ca-certificates
 
+      - name: Patch live-build Debian Contents index path
+        run: |
+          set -euo pipefail
+          SCRIPT=/usr/lib/live/build/lb_chroot_linux-image
+          if [ ! -f "$SCRIPT" ]; then
+            SCRIPT="$(grep -RIl 'Contents-.*LB_ARCHITECTURES' /usr/lib/live/build | head -n 1)"
+          fi
+          test -n "$SCRIPT"
+          test -f "$SCRIPT"
+          sudo sed -i \
+            -e 's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
+            -e 's|/dists/${LB_DISTRIBUTION}/Contents-|/dists/${LB_DISTRIBUTION}/main/Contents-|g' \
+            "$SCRIPT"
+          grep -n 'Contents-.*LB_ARCHITECTURES' "$SCRIPT"
+
       - name: Configure Debian 13 live installer image
         run: |
           sudo lb config \
