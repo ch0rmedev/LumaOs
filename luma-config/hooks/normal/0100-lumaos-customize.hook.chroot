@@ -141,9 +141,3 @@ OnlyShowIn=XFCE;
 X-GNOME-Autostart-enabled=true
 EOF
 
-# Keep desktop icons tidy and use the LumaOS wallpaper.
-mkdir -p /etc/skel/.config/xfce4/desktop
-cat > /etc/skel/.config/xfce4/desktop/icons.screen0-0.rc <<'EOF'
-[*]
- અ
-EOF
