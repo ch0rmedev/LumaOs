@@ -53,6 +53,7 @@ jobs:
             --architectures amd64 \
             --binary-images iso-hybrid \
             --debian-installer live \
+            --initsystem systemd \
             --archive-areas "main contrib non-free non-free-firmware" \
             --mirror-bootstrap https://deb.debian.org/debian \
             --mirror-chroot https://deb.debian.org/debian \
@@ -61,6 +62,14 @@ jobs:
             --apt-recommends true \
             --apt-options "--yes -oAcquire::Retries=5" \
             --bootappend-live "boot=live components quiet username=luma hostname=lumaos"
+
+          echo "Generated live package list:"
+          cat config/package-lists/live.list.chroot
+          grep -qx 'live-config-systemd' config/package-lists/live.list.chroot
+          if grep -Eq 'live-config-sysvinit|sysvinit-core' config/package-lists/live.list.chroot; then
+            echo "ERROR: live-build generated a SysV init package list"
+            exit 1
+          fi
 
       - name: Install LumaOS configuration
         run: |
