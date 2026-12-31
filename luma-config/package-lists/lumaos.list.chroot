@@ -1,4 +1,4 @@
-# LumaOS: Debian 13 XFCE desktop
+# LumaOS: macOS-inspired Debian 13 XFCE desktop
 live-boot
 live-config-systemd
 linux-image-amd64
@@ -7,6 +7,15 @@ sudo
 dbus-x11
 xfce4
 xfce4-goodies
+xfce4-panel
+xfce4-whiskermenu-plugin
+xfce4-pulseaudio-plugin
+xfce4-notifyd
+xfce4-power-manager
+xfce4-screenshooter
+xfce4-taskmanager
+xfce4-appfinder
+xfce4-clipman-plugin
 lightdm
 lightdm-gtk-greeter
 plank
@@ -15,6 +24,11 @@ papirus-icon-theme
 adwaita-icon-theme
 fonts-inter
 fonts-noto
+gtk2-engines-murrine
+sassc
+libglib2.0-bin
+libxml2-utils
+git
 firefox-esr
 flatpak
 gnome-software
