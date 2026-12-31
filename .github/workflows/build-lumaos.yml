@@ -39,6 +39,9 @@ jobs:
             --binary-images iso-hybrid \
             --debian-installer live \
             --archive-areas "main contrib non-free non-free-firmware" \
+            --mirror-bootstrap https://deb.debian.org/debian \
+            --mirror-chroot https://deb.debian.org/debian \
+            --mirror-binary https://deb.debian.org/debian \
             --security false \
             --apt-recommends true \
             --apt-options "--yes -oAcquire::Retries=5" \
