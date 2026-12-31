@@ -1,6 +1,5 @@
 # LumaOS: Debian 13 XFCE desktop
 live-boot
-live-config
 live-config-systemd
 linux-image-amd64
 systemd-sysv
