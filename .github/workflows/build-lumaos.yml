@@ -17,42 +17,91 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    container:
+      image: debian:trixie
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install live-build dependencies
+      - name: Configure Debian Trixie build repositories
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            live-build debootstrap squashfs-tools xorriso \
-            isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin \
-            dosfstools mtools ca-certificates
+          set -Eeuo pipefail
+          rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list
+          cat > /etc/apt/sources.list.d/lumaos.sources <<'EOF'
+          Types: deb
+          URIs: https://deb.debian.org/debian
+          Suites: trixie trixie-updates
+          Components: main contrib non-free non-free-firmware
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
-      - name: Patch live-build Debian Contents index path
+          Types: deb
+          URIs: https://security.debian.org/debian-security
+          Suites: trixie-security
+          Components: main contrib non-free non-free-firmware
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get update
+
+      - name: Install native Debian live-build tools
         run: |
-          set -euo pipefail
-          SCRIPT=/usr/lib/live/build/lb_chroot_linux-image
-          if [ ! -f "$SCRIPT" ]; then
-            SCRIPT="$(grep -RIl 'Contents-.*LB_ARCHITECTURES' /usr/lib/live/build | head -n 1)"
+          set -Eeuo pipefail
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            live-build debootstrap debian-archive-keyring ca-certificates \
+            apt-utils cpio rsync wget xz-utils file curl \
+            squashfs-tools xorriso isolinux syslinux-common \
+            grub-pc-bin grub-efi-amd64-bin dosfstools mtools \
+            e2fsprogs
+
+          echo "Live-build version:"
+          lb --version
+          echo "Debian release:"
+          cat /etc/debian_version
+          dpkg-query -W -f='${Package} ${Version}\n' live-build debootstrap
+
+      - name: Validate LumaOS configuration files
+        run: |
+          set -Eeuo pipefail
+          test -s luma-config/package-lists/lumaos.list.chroot
+          test -s luma-config/hooks/normal/0100-lumaos-customize.hook.chroot
+          test -s luma-config/archives/lumaos-security.list.chroot
+          test -s luma-config/includes.chroot/usr/share/backgrounds/lumaos/luma-gradient.svg
+          sh -n luma-config/hooks/normal/0100-lumaos-customize.hook.chroot
+          if grep -REn 'live-config-sysvinit|sysvinit-core' luma-config/package-lists; then
+            echo "ERROR: SysV init packages must not be in the LumaOS package list."
+            exit 1
           fi
-          test -n "$SCRIPT"
-          test -f "$SCRIPT"
-          sudo sed -i \
-            -e 's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
-            -e 's|/dists/${LB_DISTRIBUTION}/Contents-|/dists/${LB_DISTRIBUTION}/main/Contents-|g' \
-            "$SCRIPT"
-          grep -n 'Contents-.*LB_ARCHITECTURES' "$SCRIPT"
+          echo "Configuration files and hook syntax are valid."
 
-      - name: Configure Debian 13 live installer image
+      - name: Preflight target packages and dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo lb config \
+          set -Eeuo pipefail
+          mapfile -t TARGET_PACKAGES < <(
+            sed 's/#.*//' luma-config/package-lists/lumaos.list.chroot |
+            awk 'NF { print $1 }'
+          )
+          printf 'Checking %s requested packages against Debian Trixie amd64...\n' "${#TARGET_PACKAGES[@]}"
+          apt-get -s install "${TARGET_PACKAGES[@]}" 2>&1 | tee package-preflight.log
+          echo "Package dependency preflight passed."
+
+      - name: Configure Debian 13 live installer
+        run: |
+          set -Eeuo pipefail
+          lb config \
             --mode debian \
             --distribution trixie \
+            --distribution-chroot trixie \
+            --distribution-binary trixie \
             --architectures amd64 \
             --binary-images iso-hybrid \
             --debian-installer live \
+            --debian-installer-distribution trixie \
             --initsystem systemd \
             --archive-areas "main contrib non-free non-free-firmware" \
             --mirror-bootstrap https://deb.debian.org/debian \
@@ -60,49 +109,76 @@ jobs:
             --mirror-binary https://deb.debian.org/debian \
             --security false \
             --apt-recommends true \
-            --apt-options "--yes -oAcquire::Retries=5" \
-            --bootappend-live "boot=live components quiet username=luma hostname=lumaos"
+            --apt-options "--yes -oAcquire::Retries=5 -oAcquire::http::Timeout=30 -oAcquire::https::Timeout=30" \
+            --bootappend-live "boot=live components quiet username=luma hostname=lumaos" \
+            2>&1 | tee configure.log
 
-          echo "Generated live package list:"
-          cat config/package-lists/live.list.chroot
-          grep -qx 'live-config-systemd' config/package-lists/live.list.chroot
-          if grep -Eq 'live-config-sysvinit|sysvinit-core' config/package-lists/live.list.chroot; then
-            echo "ERROR: live-build generated a SysV init package list"
-            exit 1
-          fi
+          echo "Effective live-build configuration:"
+          lb config --dump | tee live-build-config.txt
+          grep -q 'LB_INIT_SYSTEM="systemd"' live-build-config.txt
 
       - name: Install LumaOS configuration
         run: |
-          sudo cp -a luma-config/. config/
-          sudo chmod +x config/hooks/normal/*.hook.chroot
-          find config -maxdepth 4 -type f -print
+          set -Eeuo pipefail
+          cp -a luma-config/. config/
+          chmod 0755 config/hooks/normal/*.hook.chroot
+          find config -maxdepth 5 -type f -print | sort
+          test -x config/hooks/normal/0100-lumaos-customize.hook.chroot
+          grep -q 'trixie-security' config/archives/lumaos-security.list.chroot
 
       - name: Build ISO
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          set -o pipefail
-          sudo lb build 2>&1 | tee build.log
+          set -Eeuo pipefail
+          lb build 2>&1 | tee build.log
 
-      - name: Validate and checksum ISO
+      - name: Validate ISO boot structure and create checksums
         id: iso
         run: |
-          set -euo pipefail
-          ISO="$(find . -maxdepth 1 -type f -name '*.iso' -printf '%f\n' | head -n 1)"
-          test -n "$ISO"
+          set -Eeuo pipefail
+          mapfile -t ISOS < <(find . -maxdepth 1 -type f -name '*.iso' -printf '%f\n' | sort)
+          if [ "${#ISOS[@]}" -ne 1 ]; then
+            echo "Expected exactly one ISO, found ${#ISOS[@]}."
+            printf '%s\n' "${ISOS[@]}"
+            exit 1
+          fi
+          ISO="${ISOS[0]}"
           test -s "$ISO"
-          echo "file=$ISO" >> "$GITHUB_OUTPUT"
+          file "$ISO" | tee iso-file.txt
+          grep -qi 'ISO 9660' iso-file.txt
+          xorriso -indev "$ISO" -report_el_torito plain 2>&1 | tee eltorito-report.txt
+          grep -qi 'El Torito' eltorito-report.txt
+          xorriso -indev "$ISO" -report_system_area plain 2>&1 | tee system-area-report.txt
           sha256sum "$ISO" | tee SHA256SUMS
           ls -lh "$ISO"
+          echo "file=$ISO" >> "$GITHUB_OUTPUT"
 
       - name: Upload bootable ISO
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LumaOS-Live-Installer-amd64
           path: |
             ${{ steps.iso.outputs.file }}
             SHA256SUMS
-            build.log
+            iso-file.txt
+            eltorito-report.txt
+            system-area-report.txt
           if-no-files-found: error
           compression-level: 0
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumaOS-Build-Diagnostics
+          path: |
+            package-preflight.log
+            configure.log
+            live-build-config.txt
+            build.log
+          if-no-files-found: ignore
+          compression-level: 6
           retention-days: 14
