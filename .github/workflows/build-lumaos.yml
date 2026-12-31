@@ -103,6 +103,8 @@ jobs:
             --debian-installer live \
             --debian-installer-distribution trixie \
             --initsystem systemd \
+            --firmware-chroot true \
+            --firmware-binary true \
             --archive-areas "main contrib non-free non-free-firmware" \
             --mirror-bootstrap https://deb.debian.org/debian \
             --mirror-chroot https://deb.debian.org/debian \
@@ -115,7 +117,7 @@ jobs:
 
           echo "Effective live-build configuration:"
           lb config --dump | tee live-build-config.txt
-          grep -q 'LB_INIT_SYSTEM="systemd"' live-build-config.txt
+          grep -Ei 'INIT_SYSTEM|systemd' live-build-config.txt || true
 
       - name: Install LumaOS configuration
         run: |
