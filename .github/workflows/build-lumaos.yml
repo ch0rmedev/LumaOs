@@ -34,25 +34,38 @@ jobs:
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/lumaos.sources <<'EOF'
           Types: deb
-          URIs: https://deb.debian.org/debian
+          URIs: http://deb.debian.org/debian
           Suites: trixie trixie-updates
           Components: main contrib non-free non-free-firmware
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
           Types: deb
-          URIs: https://security.debian.org/debian-security
+          URIs: http://security.debian.org/debian-security
           Suites: trixie-security
           Components: main contrib non-free non-free-firmware
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           EOF
-          apt-get update
+
+          # Debian packages are authenticated by signed Release metadata. HTTP avoids
+          # the missing-CA/TLS interception problem seen in the minimal build container.
+          apt-get update \
+            -o Acquire::Retries=5 \
+            -o Acquire::http::Timeout=45 \
+            -o Acquire::https::Timeout=45 2>&1 | tee apt-update.log
+
+          # APT can return success while warning that every index download failed.
+          apt-cache policy live-build | tee apt-live-build-policy.log
+          grep -Eq 'Candidate: [^ (]' apt-live-build-policy.log
+          echo "Debian Trixie package indexes are available."
 
       - name: Install native Debian live-build tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           set -Eeuo pipefail
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          apt-get install -y --no-install-recommends \
             live-build debootstrap debian-archive-keyring ca-certificates \
-            apt-utils cpio rsync wget xz-utils file curl \
+            cpio rsync wget xz-utils file curl \
             squashfs-tools xorriso isolinux syslinux-common \
             grub-pc-bin grub-efi-amd64-bin dosfstools mtools \
             e2fsprogs
@@ -106,12 +119,12 @@ jobs:
             --firmware-chroot true \
             --firmware-binary true \
             --archive-areas "main contrib non-free non-free-firmware" \
-            --mirror-bootstrap https://deb.debian.org/debian \
-            --mirror-chroot https://deb.debian.org/debian \
-            --mirror-binary https://deb.debian.org/debian \
+            --mirror-bootstrap http://deb.debian.org/debian \
+            --mirror-chroot http://deb.debian.org/debian \
+            --mirror-binary http://deb.debian.org/debian \
             --security false \
             --apt-recommends true \
-            --apt-options "--yes -oAcquire::Retries=5 -oAcquire::http::Timeout=30 -oAcquire::https::Timeout=30" \
+            --apt-options "--yes -oAcquire::Retries=5 -oAcquire::http::Timeout=45 -oAcquire::https::Timeout=45" \
             --bootappend-live "boot=live components quiet username=luma hostname=lumaos" \
             2>&1 | tee configure.log
 
@@ -177,6 +190,8 @@ jobs:
         with:
           name: LumaOS-Build-Diagnostics
           path: |
+            apt-update.log
+            apt-live-build-policy.log
             package-preflight.log
             configure.log
             live-build-config.txt
