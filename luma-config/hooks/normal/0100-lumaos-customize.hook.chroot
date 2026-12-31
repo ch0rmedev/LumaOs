@@ -23,7 +23,7 @@ if [ ! -d /usr/local/src/WhiteSur-icon-theme ]; then
     git clone --depth 1 https://github.com/vinceliuice/WhiteSur-icon-theme.git /usr/local/src/WhiteSur-icon-theme
 fi
 if [ -x /usr/local/src/WhiteSur-icon-theme/install.sh ]; then
-    (cd /usr/local/src/WhiteSur-icon-theme && ./install.sh --dest /usr/share/icons --name WhiteSur --theme blue) || echo "WARNING: WhiteSur icon installer failed; keeping Papirus fallback."
+    (cd /usr/local/src/WhiteSur-icon-theme && ./install.sh --dest /usr/share/icons --name WhiteSur --theme default) || echo "WARNING: WhiteSur icon installer failed; keeping Papirus fallback."
 fi
 
 # Install a macOS-like X cursor theme system-wide.
@@ -33,6 +33,14 @@ fi
 if [ -x /usr/local/src/WhiteSur-cursors/install.sh ] && [ -d /usr/local/src/WhiteSur-cursors/dist ]; then
     (cd /usr/local/src/WhiteSur-cursors && ./install.sh) || echo "WARNING: WhiteSur cursor installer failed; keeping the default cursor theme."
 fi
+
+# Make the macOS-like cursor the default for X11 sessions as well.
+mkdir -p /usr/share/icons/default /etc/skel/.icons/default
+cat > /usr/share/icons/default/index.theme <<'EOF'
+[Icon Theme]
+Inherits=WhiteSur-cursors
+EOF
+cp /usr/share/icons/default/index.theme /etc/skel/.icons/default/index.theme
 
 # Enable the GTK global-menu exporter for supported applications.
 echo GTK_MODULES=appmenu-gtk-module >> /etc/environment
@@ -80,11 +88,11 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'EOF'
   <property name="Net" type="empty">
     <property name="ThemeName" type="string" value="WhiteSur-Dark"/>
     <property name="IconThemeName" type="string" value="WhiteSur"/>
-    <property name="CursorThemeName" type="string" value="WhiteSur-cursors"/>
-    <property name="CursorThemeSize" type="int" value="24"/>
   </property>
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Inter 10"/>
+    <property name="CursorThemeName" type="string" value="WhiteSur-cursors"/>
+    <property name="CursorThemeSize" type="int" value="24"/>
     <property name="DecorationLayout" type="string" value="close,minimize,maximize:"/>
   </property>
 </channel>
