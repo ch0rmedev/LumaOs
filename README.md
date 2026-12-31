@@ -28,7 +28,7 @@ Write the ISO to a USB drive with Balena Etcher or Rufus (DD mode). This erases 
 
 ## Important installer status
 
-The build includes Calamares and a desktop launcher, but a production-ready installer also needs a tested Calamares configuration and partitioning modules. Treat this initial ISO as an integration build and test it in VirtualBox before installing to real hardware. Do not proceed with disk changes until you have verified the installer screens and backed up important data.
+The image enables Debian Live's integrated Debian Installer mode and provides a desktop launcher for it. Test the live session and installer in VirtualBox first. Do not proceed with disk changes until you have verified the installer screens and backed up important data.
 
 ## Scope
 
