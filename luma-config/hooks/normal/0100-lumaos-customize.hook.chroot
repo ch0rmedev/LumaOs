@@ -12,14 +12,26 @@ if [ ! -d /usr/local/src/WhiteSur-gtk-theme ]; then
     git clone --depth 1 --branch 2026-09-10 https://github.com/vinceliuice/WhiteSur-gtk-theme.git /usr/local/src/WhiteSur-gtk-theme
 fi
 if [ -x /usr/local/src/WhiteSur-gtk-theme/install.sh ]; then
-    (cd /usr/local/src/WhiteSur-gtk-theme && ./install.sh --dest /usr/share/themes --name WhiteSur --color dark --theme blue --opacity solid --silent-mode)
+    # Use the documented Monterey variant and preserve diagnostics.
+    if ! (cd /usr/local/src/WhiteSur-gtk-theme && ./install.sh --dest /usr/share/themes --name WhiteSur --color dark --theme blue --opacity solid --monterey); then
+        echo "WARNING: WhiteSur GTK installer failed; trying its standard dark theme."
+        (cd /usr/local/src/WhiteSur-gtk-theme && ./install.sh --dest /usr/share/themes --name WhiteSur --color dark --theme blue) || true
+    fi
 fi
 
 if [ ! -d /usr/local/src/WhiteSur-icon-theme ]; then
     git clone --depth 1 https://github.com/vinceliuice/WhiteSur-icon-theme.git /usr/local/src/WhiteSur-icon-theme
 fi
 if [ -x /usr/local/src/WhiteSur-icon-theme/install.sh ]; then
-    (cd /usr/local/src/WhiteSur-icon-theme && ./install.sh --dest /usr/share/icons --name WhiteSur --theme blue)
+    (cd /usr/local/src/WhiteSur-icon-theme && ./install.sh --dest /usr/share/icons --name WhiteSur --theme blue) || echo "WARNING: WhiteSur icon installer failed; keeping Papirus fallback."
+fi
+
+# Install a macOS-like X cursor theme system-wide.
+if [ ! -d /usr/local/src/WhiteSur-cursors ]; then
+    git clone --depth 1 https://github.com/vinceliuice/WhiteSur-cursors.git /usr/local/src/WhiteSur-cursors
+fi
+if [ -x /usr/local/src/WhiteSur-cursors/install.sh ] && [ -d /usr/local/src/WhiteSur-cursors/dist ]; then
+    (cd /usr/local/src/WhiteSur-cursors && ./install.sh) || echo "WARNING: WhiteSur cursor installer failed; keeping the default cursor theme."
 fi
 
 # Enable the GTK global-menu exporter for supported applications.
@@ -54,6 +66,8 @@ cat > /etc/skel/.config/gtk-3.0/settings.ini <<'EOF'
 [Settings]
 gtk-theme-name=WhiteSur-Dark
 gtk-icon-theme-name=WhiteSur
+gtk-cursor-theme-name=WhiteSur-cursors
+gtk-cursor-theme-size=24
 gtk-font-name=Inter 10
 gtk-application-prefer-dark-theme=1
 gtk-decoration-layout=close,minimize,maximize:
@@ -66,6 +80,8 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'EOF'
   <property name="Net" type="empty">
     <property name="ThemeName" type="string" value="WhiteSur-Dark"/>
     <property name="IconThemeName" type="string" value="WhiteSur"/>
+    <property name="CursorThemeName" type="string" value="WhiteSur-cursors"/>
+    <property name="CursorThemeSize" type="int" value="24"/>
   </property>
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Inter 10"/>
@@ -166,6 +182,33 @@ icon-theme-name=WhiteSur
 background=/usr/share/backgrounds/lumaos/luma-gradient.svg
 font-name=Inter 10
 EOF
+
+# Pre-populate the dock with application launchers and a translucent glass-like style.
+mkdir -p /etc/skel/.config/plank/dock1/launchers
+cat > /etc/skel/.config/plank/dock1/settings <<'EOF'
+[Plank]
+Theme=Transparent
+IconSize=48
+ZoomEnabled=true
+ZoomPercent=150
+Alignment=3
+Position=3
+Offset=0
+HideMode=1
+DockItems=firefox-esr.dockitem;thunar.dockitem;gnome-software.dockitem;xfce4-terminal.dockitem;
+EOF
+for item in firefox-esr thunar gnome-software xfce4-terminal; do
+    case "$item" in
+        firefox-esr) desktop="firefox-esr.desktop" ;;
+        thunar) desktop="thunar.desktop" ;;
+        gnome-software) desktop="org.gnome.Software.desktop" ;;
+        xfce4-terminal) desktop="xfce4-terminal.desktop" ;;
+    esac
+    cat > "/etc/skel/.config/plank/dock1/launchers/$item.dockitem" <<EOF
+[PlankDockItemPreferences]
+Launcher=file:///usr/share/applications/$desktop
+EOF
+done
 
 # Launch a centered bottom dock on login.
 mkdir -p /etc/skel/.config/autostart
