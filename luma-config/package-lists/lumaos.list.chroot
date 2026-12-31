@@ -23,6 +23,12 @@ packagekit
 network-manager
 network-manager-gnome
 wpasupplicant
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-misc-nonfree
 pavucontrol
 thunar
 thunar-archive-plugin
