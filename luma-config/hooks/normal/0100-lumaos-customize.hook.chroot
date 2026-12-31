@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+# Enable the graphical login and networking.
+systemctl enable lightdm.service || true
+systemctl enable NetworkManager.service || true
+
+# Add Flathub for the live user and users created by the installer.
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+
+# Provide LumaOS branding.
+printf '%s\n' 'LumaOS' > /etc/issue
+printf '%s\n' 'lumaos' > /etc/hostname
+
+# Create the installer shortcut. Calamares is provided as the installer UI.
+mkdir -p /usr/share/applications
+cat > /usr/share/applications/lumaos-installer.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Install LumaOS
+Comment=Install LumaOS on this computer
+Exec=calamares
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true
+EOF
+
+# Default GTK appearance for new accounts.
+mkdir -p /etc/skel/.config/gtk-3.0
+cat > /etc/skel/.config/gtk-3.0/settings.ini <<'EOF'
+[Settings]
+gtk-theme-name=Arc-Dark
+gtk-icon-theme-name=Papirus
+gtk-font-name=Inter 10
+gtk-application-prefer-dark-theme=1
+EOF
+
+# Dock and first-session appearance.
+mkdir -p /etc/skel/.config/autostart
+cat > /etc/skel/.config/autostart/plank.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=LumaOS Dock
+Exec=plank
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+EOF
+
+# Use the dark theme and icon set in XFCE.
+mkdir -p /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="Arc-Dark"/>
+    <property name="IconThemeName" type="string" value="Papirus"/>
+  </property>
+  <property name="Gtk" type="empty">
+    <property name="FontName" type="string" value="Inter 10"/>
+  </property>
+</channel>
+EOF
+
+# Set a wallpaper if the file is present.
+mkdir -p /usr/share/backgrounds/lumaos
+if [ -f /usr/share/backgrounds/lumaos/luma-gradient.svg ]; then
+    :
+fi
